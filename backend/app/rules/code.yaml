@@ -1,0 +1,124 @@
+- id: CODE_WEBVIEW_JS_INTERFACE
+  title: WebView exposes a JavaScript interface
+  severity: high
+  masvs: MASVS-PLATFORM-2
+  mastg: MASTG-TEST-0033
+  target: [java]
+  pattern: 'addJavascriptInterface\('
+  require_in_file: 'setJavaScriptEnabled\(\s*true\s*\)'
+  confidence: medium
+  description: >
+    JavaScript is enabled and native objects are exposed to it. If the WebView loads
+    untrusted or HTTP content, that page can call into your app's code.
+  recommendation: Only load trusted HTTPS content, restrict exposed methods, or use WebViewCompat.addWebMessageListener with an origin allowlist.
+  fix_kotlin: |
+    WebViewCompat.addWebMessageListener(
+        webView, "bridge", setOf("https://app.example.com")
+    ) { _, message, _, _, _ -> handle(message.data) }
+
+- id: CODE_WEBVIEW_FILE_ACCESS
+  title: WebView allows file access
+  severity: medium
+  masvs: MASVS-PLATFORM-2
+  mastg: MASTG-TEST-0032
+  target: [java]
+  pattern: 'setAllowFileAccess(?:FromFileURLs|UniversalAccessFromFileURLs)?\(\s*true\s*\)'
+  confidence: high
+  description: The WebView can read local files, which malicious content can abuse to steal app data.
+  recommendation: Disable file access and serve local assets via WebViewAssetLoader.
+  fix_kotlin: |
+    webView.settings.allowFileAccess = false
+    val loader = WebViewAssetLoader.Builder()
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context)).build()
+
+- id: CODE_WEBVIEW_JS_ENABLED
+  title: WebView JavaScript enabled
+  severity: low
+  masvs: MASVS-PLATFORM-2
+  mastg: MASTG-TEST-0031
+  target: [java]
+  pattern: 'setJavaScriptEnabled\(\s*true\s*\)'
+  max_matches: 5
+  confidence: low
+  description: JavaScript increases WebView attack surface (XSS). Fine for trusted content only.
+  recommendation: Enable JavaScript only when needed and only for trusted HTTPS origins.
+  fix_kotlin: |
+    webView.settings.javaScriptEnabled = BuildConfig.WEBVIEW_JS_REQUIRED
+
+- id: CODE_SQL_INJECTION
+  title: SQL query built from string concatenation
+  severity: high
+  masvs: MASVS-CODE-4
+  mastg: MASTG-TEST-0025
+  target: [java]
+  pattern: '(?:rawQuery|execSQL)\(\s*"[^"]*"\s*\+'
+  confidence: medium
+  description: >
+    The SQL statement is built by gluing strings together. If any part comes from the user or
+    another app, it can change the query and read or delete data (SQL injection).
+  recommendation: Use parameterized queries with ? placeholders, or Room.
+  fix_kotlin: |
+    val cursor = db.rawQuery("SELECT * FROM users WHERE name = ?", arrayOf(name))
+    // or with Room:
+    // @Query("SELECT * FROM users WHERE name = :name") fun find(name: String): User?
+
+- id: CODE_WEBVIEW_UNTRUSTED_URL
+  title: WebView loads a URL typed by the user
+  severity: medium
+  masvs: MASVS-PLATFORM-2
+  mastg: MASTG-TEST-0027
+  target: [java]
+  pattern: 'loadUrl\([^;\n]*getText\(\)'
+  confidence: high
+  description: >
+    The WebView opens whatever URL it is given, including file:// and javascript: URLs, which
+    can expose local app files or run scripts inside the app.
+  recommendation: Allow only https URLs on domains you trust before calling loadUrl.
+  fix_kotlin: |
+    val uri = Uri.parse(input)
+    if (uri.scheme == "https" && uri.host in setOf("example.com", "www.example.com")) {
+        webView.loadUrl(uri.toString())
+    }
+
+- id: CODE_COMMAND_EXEC
+  title: Shell command built from a variable
+  severity: high
+  masvs: MASVS-CODE-4
+  mastg: MASTG-TEST-0027
+  target: [java]
+  # Skip commands that are fully hardcoded ("logcat -d", {"which", "su"}): those cannot be injected
+  pattern: '\.exec\(\s*(?!"[^"]*"\s*\)|new\s+String\[\]\s*\{\s*"[^}]*\}\s*\))[^)\s]|new\s+ProcessBuilder\(\s*(?!")[^)\s]'
+  require_in_file: 'Runtime|ProcessBuilder'
+  confidence: medium
+  description: >
+    The app runs a shell command whose text comes from a variable. If any part of it comes
+    from user input, a deep link or another app, an attacker can run their own commands
+    with the app's permissions (command injection).
+  recommendation: >
+    Avoid shell commands. If unavoidable, pass a fixed program and arguments as a list
+    (never a single string), and validate each argument against an allow-list.
+  fix_kotlin: |
+    // Validate input and pass arguments separately (no shell parsing)
+    require(host.matches(Regex("^[a-zA-Z0-9.-]{1,253}$"))) { "Invalid host" }
+    val process = ProcessBuilder("ping", "-c", "1", host).start()
+
+- id: CODE_DYNAMIC_CODE_LOADING
+  title: Code loaded at runtime
+  severity: high
+  masvs: MASVS-CODE-4
+  mastg: MASTG-TEST-0027
+  target: [java]
+  pattern: 'new\s+(?:dalvik\.system\.)?(?:DexClassLoader|PathClassLoader|InMemoryDexClassLoader)\(|createPackageContext\([^;\n]*,\s*(?:3|CONTEXT_INCLUDE_CODE[^;\n]*)\)'
+  confidence: medium
+  description: >
+    The app loads and runs code that is not part of its APK (a DEX/APK file or another app's
+    code). If that file can be replaced, for example on shared storage or by an app with a
+    look-alike package name, an attacker's code runs inside your app.
+  recommendation: >
+    Ship all code in the APK or use Play Feature Delivery. If you must load code, load it only
+    from app-private storage and verify its signature before loading.
+  fix_kotlin: |
+    // Prefer Play Feature Delivery (signed by Google Play) over loading DEX files yourself
+    SplitInstallManagerFactory.create(context).startInstall(
+        SplitInstallRequest.newBuilder().addModule("reports").build()
+    )

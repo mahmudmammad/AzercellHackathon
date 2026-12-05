@@ -1,0 +1,118 @@
+# Ground truth for the detection benchmark.
+#
+# Every entry below is a vulnerability that was confirmed by reading the app's decompiled code
+# (jadx + apktool). It is NOT generated from Panopticon's own output, so it measures real recall.
+#
+#   expected: rule IDs the scanner must report (a real bug exists in the app's own code)
+#   absent:   rule IDs the scanner must NOT report (false-positive guards)
+#
+# Run:  ./scripts/benchmark.sh            (inside Docker, needs ./scripts/fetch_samples.sh first)
+
+apps:
+  - file: InsecureBankv2.apk
+    source: https://github.com/dineshshetty/Android-InsecureBankv2
+    expected:
+      MANIFEST_DEBUGGABLE: 'android:debuggable="true"'
+      MANIFEST_ALLOW_BACKUP: 'android:allowBackup="true"'
+      MANIFEST_EXPORTED_ACTIVITY: 'PostLogin, DoTransfer, ChangePassword exported'
+      MANIFEST_EXPORTED_PROVIDER: 'TrackUserContentProvider exported'
+      MANIFEST_EXPORTED_RECEIVER: 'MyBroadCastReceiver exported'
+      MANIFEST_MIN_SDK: 'minSdkVersion 15'
+      CRYPTO_HARDCODED_KEY_FIELD: 'CryptoClass key = "This is the super secret key 123"'
+      CRYPTO_STATIC_IV: 'CryptoClass ivBytes = {0, 0, ...}'
+      STORAGE_SHAREDPREFS_SENSITIVE: 'DoLogin putString("superSecurePassword", ...)'
+      STORAGE_WORLD_ACCESSIBLE: 'MyBroadCastReceiver getSharedPreferences(..., 1) = MODE_WORLD_READABLE'
+      STORAGE_LOG_SENSITIVE: 'DoLogin Log.d(... username + ":" + password)'
+      STORAGE_EXTERNAL: 'DoTransfer writes statements to getExternalStorageDirectory()'
+      NET_CLEARTEXT_URL: 'protocol = "http://"'
+      PLATFORM_IMPLICIT_BROADCAST: 'ChangePassword sendBroadcast(new Intent with phone number), no permission'
+    absent:
+      RESILIENCE_NO_ROOT_DETECTION: 'PostLogin checks /system/app/Superuser.apk and `which su`'
+
+  - file: DIVA.apk
+    source: https://github.com/payatu/diva-android
+    expected:
+      MANIFEST_DEBUGGABLE: 'android:debuggable="true"'
+      MANIFEST_ALLOW_BACKUP: 'android:allowBackup="true"'
+      MANIFEST_EXPORTED_PROVIDER: 'NotesProvider exported without permission'
+      MANIFEST_EXPORTED_ACTIVITY: 'APICredsActivity / APICreds2Activity reachable via intent-filter'
+      MANIFEST_MIN_SDK: 'minSdkVersion 15'
+      SECRET_HARDCODED_COMPARE: 'HardcodeActivity equals("vendorsecretkey")'
+      SECRET_CREDENTIAL_IN_TEXT: 'APICredsActivity "API Key: 123secretapikey123 ... API Password: p@ssword"'
+      STORAGE_SHAREDPREFS_SENSITIVE: 'InsecureDataStorage1 putString("password", ...)'
+      STORAGE_SQLITE_UNENCRYPTED: 'InsecureDataStorage2 openOrCreateDatabase with passwords'
+      STORAGE_TEMP_FILE: 'InsecureDataStorage3 File.createTempFile with credentials'
+      STORAGE_EXTERNAL: 'InsecureDataStorage4 getExternalStorageDirectory()'
+      STORAGE_LOG_SENSITIVE: 'LogActivity logs credit card number'
+      CODE_SQL_INJECTION: 'SQLInjectionActivity rawQuery("... ''" + input + "''")'
+      CODE_WEBVIEW_JS_ENABLED: 'InputValidation2URISchemeActivity'
+      CODE_WEBVIEW_UNTRUSTED_URL: 'InputValidation2URISchemeActivity loadUrl(editText.getText())'
+
+  - file: OVAA.apk
+    source: https://github.com/oversecured/ovaa
+    expected:
+      MANIFEST_DEBUGGABLE: 'android:debuggable="true"'
+      MANIFEST_ALLOW_BACKUP: 'android:allowBackup="true"'
+      MANIFEST_EXPORTED_PROVIDER: 'TheftOverwriteProvider exported'
+      MANIFEST_EXPORTED_SERVICE: 'InsecureLoggerService exported (writes logcat to any path)'
+      MANIFEST_EXPORTED_ACTIVITY: 'LoginActivity, MainActivity exported'
+      MANIFEST_DEEPLINK: 'DeeplinkActivity handles oversecured://ovaa/* (login URL, webview)'
+      MANIFEST_FILEPROVIDER_BROAD_PATHS: 'provider_paths.xml <root-path path="/"> exposes the whole filesystem'
+      PLATFORM_INTENT_REDIRECTION: 'LoginActivity startActivity(getParcelableExtra("redirect_intent"))'
+      PLATFORM_PROVIDER_PATH_TRAVERSAL: 'TheftOverwriteProvider.openFile(new File(dir, uri.getLastPathSegment()))'
+      PLATFORM_IMPLICIT_BROADCAST: 'MainActivity broadcasts login data without a permission'
+      CODE_DYNAMIC_CODE_LOADING: 'DexClassLoader from /sdcard/updater.apk; createPackageContext(..., CONTEXT_INCLUDE_CODE)'
+      CODE_WEBVIEW_JS_ENABLED: 'WebViewActivity'
+      CODE_WEBVIEW_FILE_ACCESS: 'setAllowFileAccessFromFileURLs(true)'
+      CRYPTO_HARDCODED_KEY_FIELD: 'WeakCrypto KEY = "49u5gh249gh24985ghf429gh4ch8f23f"'
+      CRYPTO_ECB_MODE: 'Cipher.getInstance("AES") defaults to ECB'
+      STORAGE_SHAREDPREFS_SENSITIVE: 'LoginUtils putString(PASSWORD_KEY, password)'
+      STORAGE_LOG_SENSITIVE: 'LoginActivity Log.d("ovaa", "Processing " + loginData)'
+      STORAGE_EXTERNAL: 'TheftOverwriteProvider / updater read from external storage'
+      NET_CLEARTEXT_URL: 'RetrofitInstance BASE_URL = "http://example.com./api/v1/"'
+    absent:
+      CODE_SQL_INJECTION: 'the app has no SQL'
+
+  - file: AndroGoat.apk
+    source: https://github.com/satishpatnayak/AndroGoat
+    expected:
+      MANIFEST_DEBUGGABLE: 'android:debuggable="true"'
+      MANIFEST_ALLOW_BACKUP: 'android:allowBackup="true"'
+      MANIFEST_EXPORTED_RECEIVER: 'ShowDataReceiver exported'
+      MANIFEST_EXPORTED_SERVICE: 'DownloadInvoiceService exported'
+      MANIFEST_EXPORTED_PROVIDER: 'userpinsprovider exported'
+      MANIFEST_EXPORTED_ACTIVITY: 'AccessControl1ViewActivity exported'
+      NET_NSC_CLEARTEXT: 'base-config cleartextTrafficPermitted="true"'
+      NET_NSC_USER_CA: 'base-config trusts user certificates'
+      SECRET_AWS_KEY: 'CloudServicesActivity aws_access_key_id = "AKIA..."'
+      SECRET_AWS_SECRET_KEY: 'CloudServicesActivity aws_secret_access_key = "..."'
+      SECRET_OPENAI_KEY: 'AIChatActivity openAIApiKey = "sk-..."'
+      CRYPTO_WEAK_HASH: 'AccessControlIssue1Activity MD5 for the PIN'
+      STORAGE_SHAREDPREFS_SENSITIVE: 'InsecureStorageSharedPrefs putString("password", ...)'
+      STORAGE_LOG_SENSITIVE: 'CloudServicesActivity logs the AWS secret key'
+      STORAGE_SQLITE_UNENCRYPTED: 'InsecureStorageSQLiteActivity stores passwords'
+      STORAGE_TEMP_FILE: 'InsecureStorageTempActivity / SDCard createTempFile'
+      STORAGE_CLIPBOARD: 'ClipboardActivity setPrimaryClip with sensitive data'
+      CODE_COMMAND_EXEC: 'InputValidationsOSCMDInjection Runtime.exec(userInput)'
+      CODE_WEBVIEW_JS_ENABLED: 'InputValidationsWebViewURLActivity'
+      CODE_WEBVIEW_FILE_ACCESS: 'setAllowFileAccess(true)'
+    absent:
+      RESILIENCE_NO_ROOT_DETECTION: 'RootDetectionActivity.isRooted() exists'
+      NET_NO_PINNING: 'network_security_config has a <pin-set>'
+
+  - file: InjuredAndroid.apk
+    source: https://github.com/B3nac/InjuredAndroid
+    expected:
+      MANIFEST_ALLOW_BACKUP: 'allowBackup not set (defaults to true) and no backup rules'
+      MANIFEST_EXPORTED_ACTIVITY: 'b25lActivity, QXV0aA, ExportedProtectedIntent exported'
+      MANIFEST_EXPORTED_RECEIVER: 'FlagFiveReceiver exported'
+      MANIFEST_MIN_SDK: 'minSdkVersion 21'
+      MANIFEST_DEEPLINK: 'flag11://, flag13://rce and http(s)://b3nac.com without autoVerify'
+      MANIFEST_FILEPROVIDER_BROAD_PATHS: 'file_paths.xml <files-path path="/"> shares the whole files dir'
+      NET_NSC_CLEARTEXT: 'base-config cleartextTrafficPermitted="true"'
+      SECRET_GOOGLE_API_KEY: 'strings.xml google_api_key'
+      SECRET_FIREBASE_URL: 'strings.xml firebase_database_url'
+      CRYPTO_WEAK_CIPHER: 'k.java Cipher.getInstance("DES")'
+      PLATFORM_INTENT_REDIRECTION: 'ExportedProtectedIntent startActivity(getParcelableExtra(...))'
+      CODE_COMMAND_EXEC: 'RCEActivity runtime.exec(deep link query parameters)'
+      CODE_WEBVIEW_JS_ENABLED: 'DisplayPostXSS / FlagTwelveProtectedActivity'
