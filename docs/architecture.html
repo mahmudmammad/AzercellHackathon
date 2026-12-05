@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panopticon Architecture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #d9d9d9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    overflow: auto;
+  }
+  .canvas {
+    position: relative;
+    width: 2000px;
+    height: 1550px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, #f4f4f4 0%, #e6e6e6 100%);
+    border-radius: 120px;
+    overflow: hidden;
+  }
+  .abs { position: absolute; }
+
+  /* Title */
+  .title {
+    left: 0; right: 0; top: 38px; text-align: center;
+    font-size: 40px; font-weight: 800; color: #2563eb; letter-spacing: 0.2px;
+  }
+  .subtitle {
+    left: 0; right: 0; top: 92px; text-align: center;
+    font-size: 19px; color: #555;
+  }
+
+  /* Entry node */
+  .user-node {
+    left: 955px; top: 135px; width: 90px; height: 90px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #4f86f7, #1d4ed8);
+    border: 4px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,.25);
+    display: flex; align-items: center; justify-content: center; font-size: 40px;
+  }
+  .user-label {
+    left: 850px; width: 300px; top: 232px; text-align: center;
+    font-size: 17px; font-weight: 700; color: #2563eb;
+  }
+
+  /* Zones */
+  .zone { position: absolute; border: 3px solid; border-radius: 30px; }
+  .badge {
+    position: absolute; top: -19px; height: 36px; padding: 0 18px;
+    display: flex; align-items: center; gap: 8px; white-space: nowrap;
+    color: #fff; font-weight: 700; font-size: 18px; border-radius: 6px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.18);
+  }
+  .badge.sm { height: 26px; top: -14px; font-size: 14px; padding: 0 14px; border-radius: 5px; }
+  .badge.center { left: 50%; transform: translateX(-50%); }
+
+  .z-docker   { border-color: #2563eb; background: rgba(255,255,255,.25); border-radius: 50px; }
+  .z-front    { border-color: #1e88e5; background: #e3f0fc; }
+  .z-back     { border-color: #43a047; background: #e6f4e6; }
+  .z-ai       { border-color: #fb8c00; background: #fff1de; }
+  .z-ext      { border-color: #ec407a; background: #fbe1ec; border-width: 2px; border-radius: 24px; }
+  .z-sub-blue { border-color: #64b5f6; background: #bfdcf7; border-width: 2px; border-radius: 20px; }
+  .z-sub-green{ border-color: #81c784; background: #cde8cd; border-width: 2px; border-radius: 20px; }
+  .z-rules    { border-color: #8e24aa; background: #f4e3f7; border-radius: 18px; }
+  .z-data     { border-color: #00acc1; background: #e0f6f9; border-radius: 18px; }
+  .z-tests    { border-color: #ffb300; background: #fff8e1; border-radius: 18px; }
+  .z-score    { border-color: #2e7d32; background: #eef7ee; border-radius: 18px; }
+  .z-legend   { border-color: #c8c8c8; background: #f8f8f8; border-radius: 18px; }
+
+  .b-docker { background: #2563eb; }
+  .b-front  { background: #1e88e5; }
+  .b-back   { background: #43a047; }
+  .b-ai     { background: #fb8c00; }
+  .b-ext    { background: #e91e63; }
+  .b-blue   { background: #1e88e5; }
+  .b-green  { background: #43a047; }
+  .b-rules  { background: #8e24aa; }
+  .b-data   { background: #00acc1; }
+  .b-tests  { background: #ffb300; }
+  .b-score  { background: #2e7d32; }
+  .b-legend { background: #616161; }
+
+  /* Cards */
+  .card {
+    position: absolute; border-radius: 14px; border: 2px solid;
+    box-shadow: 0 4px 8px rgba(0,0,0,.16);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 6px 10px; line-height: 1.25;
+  }
+  .card .ic { font-size: 24px; line-height: 1; margin-bottom: 5px; }
+  .card .nm { font-size: 16px; font-weight: 700; }
+  .card .dt { font-size: 12.5px; margin-top: 4px; opacity: .92; }
+  .card.row { flex-direction: row; gap: 10px; }
+  .card.row .ic { margin: 0; }
+  .card.chip { padding: 4px 8px; }
+  .card.chip .nm { font-size: 14.5px; }
+
+  .c-blue      { background: linear-gradient(180deg,#42a5f5,#1e88e5); border-color:#1565c0; color:#fff; }
+  .c-blue-dark { background: linear-gradient(180deg,#1e88e5,#1565c0); border-color:#0d47a1; color:#fff; }
+  .c-blue-lt   { background: linear-gradient(180deg,#90caf9,#64b5f6); border-color:#42a5f5; color:#0d3c78; }
+  .c-green     { background: linear-gradient(180deg,#66bb6a,#43a047); border-color:#2e7d32; color:#fff; }
+  .c-green-dk  { background: linear-gradient(180deg,#388e3c,#2e7d32); border-color:#1b5e20; color:#fff; }
+  .c-green-lt  { background: linear-gradient(180deg,#a5d6a7,#81c784); border-color:#66bb6a; color:#1b4d1e; }
+  .c-orange    { background: linear-gradient(180deg,#ffb74d,#ffa726); border-color:#fb8c00; color:#fff; }
+  .c-orange-lt { background: linear-gradient(180deg,#ffe0b2,#ffcc80); border-color:#ffb74d; color:#b45309; }
+  .c-pink      { background: linear-gradient(180deg,#ec407a,#d81b60); border-color:#ad1457; color:#fff; }
+  .c-pink-lt   { background: linear-gradient(180deg,#f8a5c2,#f48fb1); border-color:#ec407a; color:#880e4f; }
+  .c-berry     { background: linear-gradient(180deg,#ad1457,#880e4f); border-color:#6a0d3a; color:#fff; }
+  .c-purple    { background: linear-gradient(180deg,#ba68c8,#ab47bc); border-color:#8e24aa; color:#fff; }
+  .c-purple-lt { background: linear-gradient(180deg,#e1bee7,#ce93d8); border-color:#ab47bc; color:#5b1a6e; }
+  .c-teal      { background: linear-gradient(180deg,#4dd0e1,#26c6da); border-color:#00acc1; color:#04414a; }
+  .c-teal-dk   { background: linear-gradient(180deg,#00bcd4,#00acc1); border-color:#00838f; color:#fff; }
+  .c-yellow    { background: linear-gradient(180deg,#ffd54f,#ffca28); border-color:#ffb300; color:#8a3b00; }
+  .c-amber     { background: linear-gradient(180deg,#ffca28,#ffb300); border-color:#ff8f00; color:#7a2e00; }
+  .c-white     { background: #fff; border-color: #cfcfcf; color: #333; }
+
+  /* Legend */
+  .legend-item { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; margin-bottom: 13px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 -2px 3px rgba(0,0,0,.25); flex: none; }
+  .line-sample { width: 44px; height: 0; border-top: 3px solid #555; flex: none; }
+  .line-sample.dashed { border-top-style: dashed; }
+
+  .scoring-text { font-size: 15.5px; color: #1b4d1e; line-height: 1.85; }
+  .scoring-text b { color: #1b5e20; }
+
+  .caption {
+    right: 110px; top: 1458px; font-size: 16px; font-style: italic; color: #333;
+  }
+  svg.wires { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+  .wire-label {
+    position: absolute; z-index: 6; font-size: 12.5px; font-weight: 700;
+    background: rgba(255,255,255,.9); padding: 1px 7px; border-radius: 4px; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+
+  <div class="abs title">Panopticon Architecture</div>
+  <div class="abs subtitle">Android APK security scanner: Scan → Fix, scored against OWASP MASVS</div>
+
+  <!-- Entry -->
+  <div class="abs user-node">🧑‍💻</div>
+  <div class="abs user-label">Developer / Judge</div>
+  <div class="card row c-blue-lt" style="left:880px; top:282px; width:240px; height:64px;">
+    <span class="ic">🌐</span>
+    <div><div class="nm">Web browser</div><div class="dt" style="margin-top:2px">http://localhost:5173</div></div>
+  </div>
+
+  <!-- ============ DOCKER COMPOSE ============ -->
+  <div class="zone z-docker" style="left:60px; top:400px; width:1880px; height:1090px;">
+    <div class="badge b-docker center">🐳 DOCKER COMPOSE (docker compose up --build)</div>
+  </div>
+
+  <!-- ============ FRONTEND ============ -->
+  <div class="zone z-front" style="left:100px; top:470px; width:580px; height:490px;">
+    <div class="badge b-front" style="left:215px;">🖥️ FRONTEND (node:22-alpine, :5173)</div>
+  </div>
+  <div class="card c-blue-dark" style="left:130px; top:515px; width:250px; height:92px;">
+    <div class="ic">⚡</div><div class="nm">Vite dev server</div>
+    <div class="dt">React 18 + TypeScript + Tailwind<br>proxies /api → backend:8000</div>
+  </div>
+  <div class="card c-blue" style="left:410px; top:515px; width:240px; height:92px;">
+    <div class="ic">🔌</div><div class="nm">Typed API client</div>
+    <div class="dt">api/client.ts, api/types.ts<br>mirror the Pydantic models</div>
+  </div>
+
+  <div class="zone z-sub-blue" style="left:125px; top:648px; width:530px; height:140px;">
+    <div class="badge sm b-blue center">📄 Pages (hash router)</div>
+  </div>
+  <div class="card c-blue" style="left:142px; top:672px; width:116px; height:100px;">
+    <div class="ic">⬆️</div><div class="nm">Upload</div><div class="dt">drop zone,<br>sample tiles</div>
+  </div>
+  <div class="card c-blue" style="left:268px; top:672px; width:116px; height:100px;">
+    <div class="ic">⏳</div><div class="nm">Progress</div><div class="dt">polls every 1 s</div>
+  </div>
+  <div class="card c-blue-dark" style="left:394px; top:672px; width:116px; height:100px;">
+    <div class="ic">📊</div><div class="nm">Report</div><div class="dt">grade, radar,<br>findings</div>
+  </div>
+  <div class="card c-blue" style="left:520px; top:672px; width:118px; height:100px;">
+    <div class="ic">🕘</div><div class="nm">History</div><div class="dt">recent scans</div>
+  </div>
+
+  <div class="zone z-sub-blue" style="left:125px; top:818px; width:530px; height:122px;">
+    <div class="badge sm b-blue center">🧩 Components</div>
+  </div>
+  <div class="card chip c-blue-lt" style="left:142px; top:842px; width:116px; height:80px;">
+    <div class="ic">⭕</div><div class="nm">ScoreRing</div>
+  </div>
+  <div class="card chip c-blue-lt" style="left:268px; top:842px; width:116px; height:80px;">
+    <div class="ic">🕸️</div><div class="nm">RadarChart</div><div class="dt">Recharts</div>
+  </div>
+  <div class="card chip c-blue-lt" style="left:394px; top:842px; width:116px; height:80px;">
+    <div class="ic">🗂️</div><div class="nm">FindingCard</div>
+  </div>
+  <div class="card chip c-blue-lt" style="left:520px; top:842px; width:118px; height:80px;">
+    <div class="ic">🧾</div><div class="nm">CodeSnippet</div>
+  </div>
+
+  <!-- ============ BACKEND ============ -->
+  <div class="zone z-back" style="left:730px; top:470px; width:580px; height:630px;">
+    <div class="badge b-back center">⚙️ BACKEND (python:3.11 + JDK 17, :8000)</div>
+  </div>
+  <div class="card c-green" style="left:755px; top:515px; width:165px; height:84px;">
+    <div class="ic">🚀</div><div class="nm">FastAPI app</div><div class="dt">main.py, /api/health</div>
+  </div>
+  <div class="card c-green" style="left:937px; top:515px; width:165px; height:84px;">
+    <div class="ic">📮</div><div class="nm">Scans API</div><div class="dt">upload ≤150 MB,<br>SHA-256 cache</div>
+  </div>
+  <div class="card c-green-dk" style="left:1119px; top:515px; width:166px; height:84px;">
+    <div class="ic">🗄️</div><div class="nm">ScanDB</div><div class="dt">SQLite, db.py<br>status + report</div>
+  </div>
+
+  <div class="zone z-sub-green" style="left:752px; top:640px; width:536px; height:162px;">
+    <div class="badge sm b-green center">🔧 Decompile (pipeline.py, background task)</div>
+  </div>
+  <div class="card c-green-lt" style="left:772px; top:664px; width:190px; height:122px;">
+    <div class="ic">🛡️</div><div class="nm">Safety check</div>
+    <div class="dt">reject zip-slip and<br>absolute paths,<br>manifest required</div>
+  </div>
+  <div class="card row c-green" style="left:1012px; top:664px; width:256px; height:54px;">
+    <span class="ic">📦</span>
+    <div><div class="nm">apktool 2.9.3</div><div class="dt" style="margin-top:1px">manifest + resources</div></div>
+  </div>
+  <div class="card row c-green" style="left:1012px; top:732px; width:256px; height:54px;">
+    <span class="ic">☕</span>
+    <div><div class="nm">jadx 1.5.0</div><div class="dt" style="margin-top:1px">Java source, non-root user</div></div>
+  </div>
+
+  <div class="zone z-sub-green" style="left:752px; top:840px; width:536px; height:240px;">
+    <div class="badge sm b-green center">🔍 Analyze (ScanContext)</div>
+  </div>
+  <div class="card c-green" style="left:772px; top:858px; width:160px; height:114px;">
+    <div class="ic">📜</div><div class="nm">Rules engine</div><div class="dt">rules/loader.py<br>39 regex rules</div>
+  </div>
+  <div class="card c-green" style="left:942px; top:858px; width:160px; height:114px;">
+    <div class="ic">📋</div><div class="nm">Manifest</div><div class="dt">debuggable, backup,<br>exported, permissions</div>
+  </div>
+  <div class="card c-green" style="left:1112px; top:858px; width:156px; height:114px;">
+    <div class="ic">🎲</div><div class="nm">Entropy, resilience</div><div class="dt">random secrets,<br>no root / pinning</div>
+  </div>
+  <div class="card row c-green-dk" style="left:772px; top:990px; width:496px; height:72px;">
+    <span class="ic">🏅</span>
+    <div><div class="nm">Dedupe + MASVS scoring</div>
+    <div class="dt" style="margin-top:2px">scoring/masvs.py: 6 categories, overall score, grade, cap_reason</div></div>
+  </div>
+
+  <!-- ============ AI LAYER ============ -->
+  <div class="zone z-ai" style="left:1340px; top:470px; width:580px; height:630px;">
+    <div class="badge b-ai center">✨ AI REVIEW (app/ai/triage.py)</div>
+  </div>
+  <div class="card c-orange" style="left:1365px; top:515px; width:165px; height:84px;">
+    <div class="ic">▶️</div><div class="nm">run_ai_review</div><div class="dt">starts after the<br>report is saved</div>
+  </div>
+  <div class="card c-orange" style="left:1546px; top:515px; width:165px; height:84px;">
+    <div class="ic">🙈</div><div class="nm">Secret masking</div><div class="dt">mask_for_llm: keep<br>first 4 + last 4</div>
+  </div>
+  <div class="card c-orange" style="left:1727px; top:515px; width:165px; height:84px;">
+    <div class="ic">📦</div><div class="nm">Batching</div><div class="dt">15 findings / request<br>3 in parallel, 90 s</div>
+  </div>
+
+  <div class="zone z-ext" style="left:1365px; top:640px; width:527px; height:170px;">
+    <div class="badge sm b-ext center">☁️ Anthropic API (external)</div>
+  </div>
+  <div class="card c-pink" style="left:1400px; top:668px; width:457px; height:118px;">
+    <div class="ic">🤖</div><div class="nm">Claude (claude-opus-5-5)</div>
+    <div class="dt">beta.messages.parse → AIBatchReview<br>explanation · false_positive · confidence · fix_kotlin</div>
+  </div>
+
+  <div class="card c-orange-lt" style="left:1365px; top:850px; width:165px; height:96px;">
+    <div class="ic">✅</div><div class="nm">Validation</div><div class="dt">Pydantic schema;<br>bad items dropped</div>
+  </div>
+  <div class="card c-orange-lt" style="left:1546px; top:850px; width:165px; height:96px;">
+    <div class="ic">🧩</div><div class="nm">Apply reviews</div><div class="dt">explanations and<br>Kotlin fixes merged</div>
+  </div>
+  <div class="card c-orange-lt" style="left:1727px; top:850px; width:165px; height:96px;">
+    <div class="ic">🔁</div><div class="nm">Rescore + save</div><div class="dt">high-confidence false<br>positives don't deduct</div>
+  </div>
+  <div class="card row c-berry" style="left:1365px; top:990px; width:527px; height:72px;">
+    <span class="ic">🛟</span>
+    <div><div class="nm">Graceful fallback (ai_status)</div>
+    <div class="dt" style="margin-top:2px">pending → done | unavailable | disabled; the report always works without AI</div></div>
+  </div>
+
+  <!-- ============ BOTTOM-LEFT GROUPS ============ -->
+  <div class="zone z-rules" style="left:100px; top:1005px; width:580px; height:118px;">
+    <div class="badge b-rules" style="left:70px;">📜 RULES (backend/app/rules/*.yaml)</div>
+  </div>
+  <div class="card chip c-purple-lt" style="left:120px;  top:1038px; width:100px; height:66px;"><div class="nm">🔑 secrets</div><div class="dt">16 rules</div></div>
+  <div class="card chip c-purple"    style="left:230px;  top:1038px; width:100px; height:66px;"><div class="nm">🔐 crypto</div><div class="dt">7 rules</div></div>
+  <div class="card chip c-purple-lt" style="left:340px;  top:1038px; width:100px; height:66px;"><div class="nm">💾 storage</div><div class="dt">6 rules</div></div>
+  <div class="card chip c-purple"    style="left:450px;  top:1038px; width:100px; height:66px;"><div class="nm">📡 network</div><div class="dt">5 rules</div></div>
+  <div class="card chip c-purple-lt" style="left:560px;  top:1038px; width:100px; height:66px;"><div class="nm">🧪 code</div><div class="dt">5 rules</div></div>
+
+  <div class="zone z-data" style="left:100px; top:1160px; width:580px; height:118px;">
+    <div class="badge b-data" style="left:70px;">🗃️ DATA &amp; VOLUMES</div>
+  </div>
+  <div class="card chip c-teal"    style="left:120px; top:1193px; width:128px; height:66px;"><div class="nm">⬆️ uploads/</div><div class="dt">&lt;sha256&gt;.apk</div></div>
+  <div class="card chip c-teal-dk" style="left:258px; top:1193px; width:128px; height:66px;"><div class="nm">🗄️ panopticon.db</div><div class="dt">./data volume</div></div>
+  <div class="card chip c-teal"    style="left:396px; top:1193px; width:128px; height:66px;"><div class="nm">🧹 work dir</div><div class="dt">/tmp, per scan</div></div>
+  <div class="card chip c-teal-dk" style="left:534px; top:1193px; width:126px; height:66px;"><div class="nm">🧪 samples/</div><div class="dt">read-only mount</div></div>
+
+  <div class="zone z-tests" style="left:100px; top:1315px; width:580px; height:118px;">
+    <div class="badge b-tests" style="left:70px; color:#5a2600;">🧪 TESTS &amp; QUALITY</div>
+  </div>
+  <div class="card chip c-yellow" style="left:120px; top:1348px; width:128px; height:66px;"><div class="nm">✅ pytest</div><div class="dt">rules, scoring, AI</div></div>
+  <div class="card chip c-amber"  style="left:258px; top:1348px; width:128px; height:66px;"><div class="nm">🎯 benchmark</div><div class="dt">ground-truth recall</div></div>
+  <div class="card chip c-yellow" style="left:396px; top:1348px; width:128px; height:66px;"><div class="nm">🧹 ruff + mypy</div><div class="dt">lint, types</div></div>
+  <div class="card chip c-amber"  style="left:534px; top:1348px; width:126px; height:66px;"><div class="nm">🔷 eslint + tsc</div><div class="dt">frontend build</div></div>
+
+  <!-- ============ SCORING MODEL ============ -->
+  <div class="zone z-score" style="left:730px; top:1225px; width:580px; height:208px;">
+    <div class="badge b-score center">🏅 SCORING MODEL</div>
+  </div>
+  <div class="abs scoring-text" style="left:760px; top:1255px; width:530px;">
+    <b>Categories:</b> STORAGE · CRYPTO · NETWORK · PLATFORM · CODE · RESILIENCE<br>
+    <b>Each starts at 100.</b> Deduct critical 40, high 20, medium 10, low 3, info 0<br>
+    <b>Overall</b> = average of categories, floor 0<br>
+    <b>Caps:</b> any critical → max 39 (F), any high → max 59 (D)<br>
+    <b>Grades:</b> A ≥ 90 · B ≥ 75 · C ≥ 60 · D ≥ 40 · F &lt; 40
+  </div>
+
+  <!-- ============ LEGEND ============ -->
+  <div class="zone z-legend" style="left:1340px; top:1150px; width:580px; height:283px;">
+    <div class="badge b-legend center">📘 LEGEND</div>
+  </div>
+  <div class="abs" style="left:1370px; top:1180px; width:270px;">
+    <div class="legend-item" style="color:#1e88e5"><span class="dot" style="background:#1e88e5"></span>Frontend (React + Vite)</div>
+    <div class="legend-item" style="color:#2e7d32"><span class="dot" style="background:#43a047"></span>Backend scan pipeline</div>
+    <div class="legend-item" style="color:#ef6c00"><span class="dot" style="background:#fb8c00"></span>AI review layer</div>
+    <div class="legend-item" style="color:#d81b60"><span class="dot" style="background:#e91e63"></span>External Anthropic API</div>
+    <div class="legend-item" style="color:#8e24aa"><span class="dot" style="background:#8e24aa"></span>YAML rules</div>
+    <div class="legend-item" style="color:#00838f"><span class="dot" style="background:#00acc1"></span>Data &amp; volumes</div>
+  </div>
+  <div class="abs" style="left:1650px; top:1180px; width:250px;">
+    <div class="legend-item" style="color:#b26a00"><span class="dot" style="background:#ffb300"></span>Tests &amp; quality</div>
+    <div class="legend-item" style="color:#1b5e20"><span class="dot" style="background:#2e7d32"></span>Scoring model</div>
+    <div class="legend-item" style="color:#444; margin-top:22px"><span class="line-sample"></span>Main data flow</div>
+    <div class="legend-item" style="color:#444"><span class="line-sample dashed"></span>Secondary / async</div>
+  </div>
+
+  <!-- ============ WIRES ============ -->
+  <svg class="wires" width="2000" height="1550" viewBox="0 0 2000 1550">
+    <defs>
+      <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2563eb"/></marker>
+      <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2e7d32"/></marker>
+      <marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ef6c00"/></marker>
+      <marker id="a-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d81b60"/></marker>
+      <marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8e24aa"/></marker>
+      <marker id="a-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#00838f"/></marker>
+    </defs>
+    <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <!-- user -> browser -->
+      <path d="M1000 228 V277" stroke="#2563eb" marker-end="url(#a-blue)"/>
+      <!-- browser -> vite -->
+      <path d="M880 314 H170 V510" stroke="#2563eb" marker-end="url(#a-blue)"/>
+      <!-- vite -> api client -->
+      <path d="M380 561 H405" stroke="#2563eb" marker-end="url(#a-blue)"/>
+      <!-- pages -> components (dashed) -->
+      <path d="M579 772 V837" stroke="#1e88e5" stroke-dasharray="7 7" marker-end="url(#a-blue)"/>
+      <!-- api client -> FastAPI -->
+      <path d="M650 545 H750" stroke="#2563eb" marker-end="url(#a-blue)"/>
+      <!-- FastAPI <- poll result (dashed back to client) -->
+      <path d="M755 580 H655" stroke="#2563eb" stroke-dasharray="7 7" marker-end="url(#a-blue)"/>
+      <!-- FastAPI -> Scans API -> ScanDB -->
+      <path d="M920 557 H932" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <path d="M1102 557 H1114" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <!-- Scans API -> safety check -->
+      <path d="M1019 599 V620 H867 V659" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <!-- safety -> apktool / jadx (parallel) -->
+      <path d="M962 725 H985 V691 H1007" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <path d="M985 725 V759 H1007" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <!-- decompile -> analyze -->
+      <path d="M1140 786 V853" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <!-- analyzers -> scoring -->
+      <path d="M852 972 V985" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <path d="M1022 972 V985" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <path d="M1190 972 V985" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <!-- scoring -> ScanDB (save report) -->
+      <path d="M1268 1015 H1296 V578 H1290" stroke="#2e7d32" marker-end="url(#a-green)"/>
+      <!-- scoring -> AI review -->
+      <path d="M1268 1040 H1325 V557 H1360" stroke="#ef6c00" stroke-dasharray="9 7" marker-end="url(#a-orange)"/>
+      <!-- AI row 1 -->
+      <path d="M1530 557 H1541" stroke="#ef6c00" marker-end="url(#a-orange)"/>
+      <path d="M1711 557 H1722" stroke="#ef6c00" marker-end="url(#a-orange)"/>
+      <!-- batching -> Claude -->
+      <path d="M1809 599 V663" stroke="#d81b60" marker-end="url(#a-pink)"/>
+      <!-- Claude -> validation -->
+      <path d="M1447 786 V845" stroke="#d81b60" marker-end="url(#a-pink)"/>
+      <!-- validation -> apply -> rescore -->
+      <path d="M1530 898 H1541" stroke="#ef6c00" marker-end="url(#a-orange)"/>
+      <path d="M1711 898 H1722" stroke="#ef6c00" marker-end="url(#a-orange)"/>
+      <!-- rescore -> ScanDB (save again, dashed, over the top) -->
+      <path d="M1892 898 H1908 V455 H1255 V510" stroke="#ef6c00" stroke-dasharray="9 7" marker-end="url(#a-orange)"/>
+      <!-- rules -> rules engine -->
+      <path d="M680 1064 H712 V912 H767" stroke="#8e24aa" stroke-dasharray="8 7" marker-end="url(#a-purple)"/>
+      <!-- data volumes -> backend -->
+      <path d="M680 1180 H1020 V1105" stroke="#00838f" stroke-dasharray="8 7" marker-end="url(#a-teal)"/>
+    </g>
+  </svg>
+
+  <div class="wire-label" style="left:470px; top:302px; color:#2563eb;">HTTP</div>
+  <div class="wire-label" style="left:656px; top:520px; color:#2563eb;">/api</div>
+  <div class="wire-label" style="left:652px; top:588px; color:#2563eb;">poll 1 s</div>
+  <div class="wire-label" style="left:860px; top:608px; color:#2e7d32; font-size:11.5px;">start scan</div>
+  <div class="wire-label" style="left:1146px; top:808px; color:#2e7d32;">source + resources</div>
+  <div class="wire-label" style="left:1160px; top:606px; color:#2e7d32; font-size:11.5px;">parallel, 120 s timeout</div>
+  <div class="wire-label" style="left:1196px; top:1064px; color:#ef6c00; font-size:11.5px;">async after save</div>
+  <div class="wire-label" style="left:1520px; top:443px; color:#ef6c00;">save AI-enriched report</div>
+  <div class="wire-label" style="left:1820px; top:620px; color:#d81b60; font-size:11.5px;">masked</div>
+  <div class="wire-label" style="left:620px; top:948px; color:#8e24aa; font-size:11.5px;">YAML rule files</div>
+  <div class="wire-label" style="left:760px; top:1168px; color:#00838f; font-size:11.5px;">./data, ./samples:ro</div>
+
+  <div class="abs caption">→ Request flow: Browser → Vite proxy → FastAPI → apktool + jadx → Analyzers → MASVS scoring → SQLite → Report → Claude review</div>
+</div>
+</body>
+</html>
