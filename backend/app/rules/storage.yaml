@@ -1,0 +1,134 @@
+- id: STORAGE_SHAREDPREFS_SENSITIVE
+  title: Sensitive data written to SharedPreferences
+  severity: high
+  masvs: MASVS-STORAGE-1
+  mastg: MASTG-TEST-0001
+  target: [java]
+  # Key is a string literal ("auth_token") or a constant (PASSWORD_KEY, Prefs.PIN).
+  # PIN must stand alone so "shipping" or "spinner" do not match.
+  pattern: '\.put(?:String|Int|Long|StringSet)\(\s*(?:"([^"]*(?:(?i:token|password|passwd|secret|credential)|(?<![A-Za-z])(?:pin|PIN)(?![a-z])|Pin(?![a-z]))[^"]*)"|((?:\w+\.)?(?:[A-Z0-9_]*_)?(?:TOKEN|PASSWORD|PASSWD|SECRET|CREDENTIALS?|PIN)(?:_[A-Z0-9_]*)?)\s*,)'
+  confidence: medium
+  description: >
+    A value whose key suggests a password, token or PIN is stored in plain
+    SharedPreferences, readable on rooted devices and in backups.
+  recommendation: Use EncryptedSharedPreferences (or encrypted DataStore) for sensitive values.
+  fix_kotlin: |
+    val masterKey = MasterKey.Builder(context)
+        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+    val prefs = EncryptedSharedPreferences.create(
+        context, "secure_prefs", masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+    )
+    prefs.edit { putString("auth_token", token) }
+
+- id: STORAGE_WORLD_ACCESSIBLE
+  title: World-readable/writable file mode
+  severity: high
+  masvs: MASVS-STORAGE-2
+  mastg: MASTG-TEST-0001
+  target: [java]
+  # jadx often shows the mode as a number: 1 = MODE_WORLD_READABLE, 2 = MODE_WORLD_WRITEABLE
+  pattern: 'MODE_WORLD_(READABLE|WRITEABLE)|(?:getSharedPreferences|openFileOutput|getDir)\(\s*[^,;()]+(?:\([^();]*\))?\s*,\s*[12]\s*\)'
+  confidence: high
+  description: Files created with this mode can be read or modified by any other app.
+  recommendation: Use Context.MODE_PRIVATE.
+  fix_kotlin: |
+    context.openFileOutput("data.bin", Context.MODE_PRIVATE).use { it.write(bytes) }
+
+- id: STORAGE_EXTERNAL
+  title: Data stored on external storage
+  severity: medium
+  masvs: MASVS-STORAGE-2
+  mastg: MASTG-TEST-0001
+  target: [java]
+  pattern: '(getExternalStorageDirectory|getExternalStoragePublicDirectory)\('
+  confidence: medium
+  description: External storage is shared; other apps (and the user) can read files stored there.
+  recommendation: Store private data in internal storage (context.filesDir) and encrypt it.
+  fix_kotlin: |
+    val file = File(context.filesDir, "secret.dat") // app-private storage
+
+- id: STORAGE_SQLITE_UNENCRYPTED
+  title: Unencrypted SQLite database
+  severity: low
+  masvs: MASVS-STORAGE-1
+  mastg: MASTG-TEST-0001
+  target: [java]
+  pattern: '(extends\s+SQLiteOpenHelper|openOrCreateDatabase\()'
+  exclude_if_file_contains: 'net\.sqlcipher|net\.zetetic'
+  max_matches: 5
+  confidence: low
+  description: >
+    The app uses a plain SQLite database. If it holds personal or credential data it can be
+    read on a rooted device or from a backup.
+  recommendation: Encrypt sensitive databases with SQLCipher (key from the Keystore) or avoid storing such data.
+  fix_kotlin: |
+    // implementation("net.zetetic:sqlcipher-android:4.6.1")
+    val factory = SupportOpenHelperFactory(passphraseFromKeystore)
+    Room.databaseBuilder(context, AppDb::class.java, "app.db").openHelperFactory(factory).build()
+
+- id: STORAGE_LOG_SENSITIVE
+  title: Sensitive data written to logs
+  severity: medium
+  masvs: MASVS-STORAGE-2
+  mastg: MASTG-TEST-0003
+  target: [java]
+  # Needs a sensitive word AND a logged variable (concatenation, or a variable named like a
+  # secret). A fixed message such as "Password is empty" leaks nothing.
+  pattern: 'Log\.[dview]\((?=[^;\n]*(?i:password|passwd|token|secret|credential|creds\b|login.?data|\bpin\b|credit.?card|card.?number|\bcvv\b|\bssn\b|\biban\b|\botp\b))(?=[^;\n]*(?:\+|,\s*[\w.]*(?i:password|passwd|token|secret|credential|creds\b|login.?data|\bpin\b|credit.?card|card.?number|\bcvv\b|\bssn\b|\biban\b|\botp\b)\w*\s*\)))[^;\n]*\)'
+  confidence: medium
+  description: Logcat output can be read via adb and by crash-reporting tools; secrets must never be logged.
+  recommendation: Remove the log statement or strip debug logs in release builds with R8.
+  fix_kotlin: |
+    // proguard-rules.pro: strip debug logs in release
+    // -assumenosideeffects class android.util.Log { public static int d(...); public static int v(...); }
+    if (BuildConfig.DEBUG) Log.d(TAG, "login ok for user id=$userId")
+
+- id: STORAGE_TEMP_FILE
+  title: Data written to a temporary file
+  severity: medium
+  masvs: MASVS-STORAGE-2
+  mastg: MASTG-TEST-0001
+  target: [java]
+  pattern: 'File\.createTempFile\('
+  confidence: medium
+  description: >
+    Temporary files often outlive the operation that created them and are left on disk in
+    plain text. If they hold user data, it can be recovered later.
+  recommendation: Avoid writing sensitive data to temp files; if you must, encrypt it and delete the file right after use.
+  fix_kotlin: |
+    val file = File(context.cacheDir, "upload.tmp")
+    try {
+        EncryptedFile.Builder(context, file, masterKey,
+            EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB).build()
+            .openFileOutput().use { it.write(bytes) }
+        upload(file)
+    } finally {
+        file.delete()
+    }
+
+- id: STORAGE_CLIPBOARD
+  title: Data copied to the clipboard
+  severity: low
+  masvs: MASVS-STORAGE-2
+  mastg: MASTG-TEST-0004
+  target: [java]
+  pattern: 'setPrimaryClip\('
+  exclude_if_file_contains: 'EXTRA_IS_SENSITIVE'
+  max_matches: 5
+  confidence: low
+  description: >
+    The app puts data on the system clipboard. Other apps and keyboards can read the clipboard,
+    and on older Android versions any app could read it in the background. If the copied text
+    is a password, OTP or card number, it leaks.
+  recommendation: >
+    Do not copy secrets to the clipboard. If you must, mark the clip as sensitive (Android 13+)
+    so it is hidden from previews.
+  fix_kotlin: |
+    val clip = ClipData.newPlainText("otp", code).apply {
+        description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    clipboard.setPrimaryClip(clip)

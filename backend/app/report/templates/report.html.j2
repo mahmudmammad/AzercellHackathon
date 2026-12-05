@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security report: {{ app.app_name or app.file_name }} ({{ r.grade }})</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm;
+          @bottom-left { content: "Panopticon security report · {{ app.package or app.file_name }}";
+                         font-size: 8pt; color: #8a8f9c; }
+          @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #8a8f9c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, "Helvetica Neue", "DejaVu Sans", Arial, sans-serif;
+         font-size: 11pt; line-height: 1.45; color: #1d1f24; background: #fff; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 24px 48px; }
+  h1 { font-size: 26pt; line-height: 1.1; margin: 0; letter-spacing: -0.02em; }
+  h2 { font-size: 16pt; margin: 32px 0 12px; }
+  h3 { font-size: 12pt; margin: 0; }
+  .muted { color: #5f6574; }
+  .small { font-size: 9pt; }
+  .brand { font-size: 9pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0a6cd6; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+           border-bottom: 2px solid #1d1f24; padding-bottom: 14px; }
+  .summary { display: flex; gap: 24px; align-items: center; margin-top: 20px; }
+  .grade { flex: 0 0 auto; width: 132px; height: 132px; border-radius: 50%; border: 10px solid;
+           text-align: center; padding-top: 16px; }
+  .grade b { display: block; font-size: 44pt; line-height: 1; }
+  .grade span { font-size: 10pt; color: #5f6574; }
+  .g-A { border-color: #1f9d55; color: #1f9d55; } .g-B { border-color: #14a3a3; color: #14a3a3; }
+  .g-C { border-color: #c79a00; color: #b58c00; } .g-D { border-color: #e07b00; color: #d97300; }
+  .g-F { border-color: #d92d20; color: #d92d20; }
+  .summary-text { flex: 1 1 auto; }
+  .cap { font-weight: 700; color: #b42318; margin: 0 0 6px; }
+  .counts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .count { border-radius: 8px; padding: 6px 12px; background: #f2f3f6; min-width: 76px; }
+  .count b { display: block; font-size: 16pt; line-height: 1.1; }
+  table.layout td { vertical-align: middle; padding: 0; }
+  .layout-main { width: 100%; padding-right: 24px !important; }
+  .radar { white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; }
+  .info td { padding: 5px 0; border-bottom: 1px solid #e6e8ee; vertical-align: top; }
+  .info td:first-child { width: 170px; color: #5f6574; }
+  .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: 9pt;
+          word-break: break-all; }
+  .scores td { padding: 6px 0; border-bottom: 1px solid #e6e8ee; }
+  .bar { height: 8px; border-radius: 4px; background: #e6e8ee; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #0a84ff; }
+  .notice { border-radius: 10px; padding: 10px 14px; margin-top: 16px; background: #f2f3f6; font-size: 10pt; }
+  .notice.warn { background: #fff4e5; color: #8a4b00; }
+  .cat-head { display: flex; justify-content: space-between; align-items: baseline;
+              border-bottom: 1px solid #1d1f24; margin: 28px 0 10px; padding-bottom: 4px; }
+  .cat-head h2 { margin: 0; }
+  .finding { border: 1px solid #dde0e7; border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+  .finding pre, .finding .tags { break-inside: avoid; }
+  .finding .tags, .finding .loc { break-after: avoid; }
+  .finding h3, .cat-head { break-after: avoid; }
+  .finding.fp { opacity: 0.7; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+  .tag { font-size: 8pt; font-weight: 700; border-radius: 999px; padding: 2px 8px;
+         background: #eef0f4; color: #3c4150; text-transform: uppercase; letter-spacing: 0.04em; }
+  .sev-critical { background: #d92d20; color: #fff; } .sev-high { background: #f04438; color: #fff; }
+  .sev-medium { background: #f79009; color: #fff; } .sev-low { background: #2e90fa; color: #fff; }
+  .sev-info { background: #98a2b3; color: #fff; }
+  .tag.fp { background: #fff4e5; color: #8a4b00; }
+  .loc { margin: 4px 0 8px; }
+  pre { margin: 6px 0; padding: 8px 0; background: #f7f8fa; border-radius: 6px;
+        font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: 8.5pt;
+        line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+  pre .ln { display: inline-block; width: 44px; padding-right: 10px; text-align: right; color: #98a2b3; }
+  pre .row { display: block; padding: 0 10px 0 0; }
+  pre .hit { background: #fde2e1; }
+  pre.fix { background: #eef6ff; padding: 8px 12px; }
+  .label { font-size: 8.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+           color: #5f6574; margin-top: 10px; }
+  .finding p { margin: 4px 0; }
+  .ai { border-left: 3px solid #7a5af8; padding: 2px 0 2px 10px; margin-top: 10px; }
+  footer { margin-top: 36px; padding-top: 10px; border-top: 1px solid #e6e8ee; font-size: 8.5pt; color: #8a8f9c; }
+  @media print {
+    body { font-size: 9.5pt; }
+    main { padding: 0; max-width: none; }
+    h1 { font-size: 22pt; }
+    h2 { font-size: 13pt; margin-top: 22px; }
+    .grade { width: 112px; height: 112px; padding-top: 12px; }
+    .grade b { font-size: 36pt; }
+    pre { font-size: 7.5pt; }
+    .radar svg { width: 270px; height: auto; }
+    .count { min-width: 58px; padding: 5px 10px; }
+    .count b { font-size: 13pt; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="brand">Panopticon · Mobile security report</div>
+      <h1>{{ app.app_name or app.file_name }}</h1>
+      <div class="muted">{{ app.package or "Unknown package" }}</div>
+    </div>
+    <div class="small muted" style="text-align:right">Generated {{ generated }}<br>OWASP MASVS v2</div>
+  </header>
+
+  <section class="summary">
+    <div class="grade g-{{ r.grade }}"><b>{{ r.grade }}</b><span>{{ r.overall_score }} of 100</span></div>
+    <div class="summary-text">
+      {% if r.cap_reason %}<p class="cap">{{ r.cap_reason }}</p>{% endif %}
+      <p class="muted" style="margin:0">
+        {{ r.findings | length }} finding{{ "" if r.findings | length == 1 else "s" }} across
+        {{ groups | length }} MASVS categor{{ "y" if groups | length == 1 else "ies" }}.
+        {% if counts.critical or counts.high %}Fix critical and high findings first.{% endif %}
+      </p>
+      <div class="counts">
+        {% for s in severities %}
+        <div class="count"><b>{{ counts[s] }}</b><span class="small muted">{{ s | capitalize }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  {% if r.ai_status == "done" %}
+  <div class="notice">Reviewed by Claude: {{ r.ai_reviewed }} of {{ r.findings | length }} findings explained{% if false_positives %}, {{ false_positives }} marked as likely false positives (they do not lower the score){% endif %}.</div>
+  {% elif r.ai_status == "unavailable" %}
+  <div class="notice">AI review unavailable for this scan. Findings come from the rule engine only.</div>
+  {% endif %}
+  {% if r.warnings %}
+  <div class="notice warn"><b>Partial scan.</b> {{ r.warnings | join(" ") }}</div>
+  {% endif %}
+
+  <h2>App</h2>
+  <table class="info">
+    <tr><td>File</td><td>{{ app.file_name }}</td></tr>
+    <tr><td>Version</td><td>{{ app.version_name or "Unknown" }}{% if app.version_code %} ({{ app.version_code }}){% endif %}</td></tr>
+    <tr><td>Minimum / target SDK</td><td>{{ app.min_sdk or "?" }} / {{ app.target_sdk or "?" }}</td></tr>
+    <tr><td>SHA-256</td><td class="mono">{{ app.sha256 }}</td></tr>
+  </table>
+
+  <h2>Scores by category</h2>
+  <table class="layout"><tr><td class="layout-main">
+  <table class="scores">
+    {% for s in r.scores %}
+    <tr>
+      <td style="width:170px">{{ s.category }}</td>
+      <td style="width:38%"><div class="bar"><i style="width: {{ s.score }}%"></i></div></td>
+      <td style="width:90px; text-align:right"><b>{{ s.score }}</b> / 100</td>
+      <td style="width:110px; text-align:right" class="muted small">{{ s.findings }} finding{{ "" if s.findings == 1 else "s" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  </td><td class="radar">{{ radar | safe }}</td></tr></table>
+
+  {% for g in groups %}
+  <div class="cat-head"><h2>{{ g.name }} <span class="muted small">{{ g.category }}</span></h2><span class="muted">{{ g.score }} of 100</span></div>
+  {% for f in g.findings %}
+  <article class="finding{{ ' fp' if f.ai_false_positive }}">
+    <div class="tags">
+      <span class="tag sev-{{ f.severity }}">{{ f.severity }}</span>
+      <span class="tag">{{ f.masvs }}</span>
+      {% if f.mastg_ref %}<span class="tag">{{ f.mastg_ref }}</span>{% endif %}
+      {% if f.ai_false_positive %}<span class="tag fp">Likely false positive</span>{% endif %}
+    </div>
+    <h3>{{ f.title }}</h3>
+    <div class="loc mono muted">{{ f.file or "Whole app" }}{% if f.line %}:{{ f.line }}{% endif %}{% if f.evidence %} · {{ f.evidence }}{% endif %}</div>
+    {% if f.snippet %}
+    <pre>{% for l in snippet_lines(f.snippet, f.line) %}<span class="row{{ ' hit' if l.hit }}"><span class="ln">{{ l.number if l.number is not none else "" }}</span>{{ l.text }}</span>{% endfor %}</pre>
+    {% endif %}
+    <p>{{ f.description }}</p>
+    {% if f.ai_explanation %}<div class="ai"><div class="label" style="margin-top:0">AI explanation</div><p>{{ f.ai_explanation }}</p></div>{% endif %}
+    <div class="label">How to fix</div>
+    <p>{{ f.recommendation }}</p>
+    {% if f.fix_kotlin %}<pre class="fix">{{ f.fix_kotlin }}</pre>{% endif %}
+  </article>
+  {% endfor %}
+  {% else %}
+  <h2>Findings</h2>
+  <p>No issues found by the rule engine.</p>
+  {% endfor %}
+
+  <footer>
+    Static analysis of the APK (decompiled with apktool and jadx); the app was never executed.
+    Secret values are masked in this report. Scanner version {{ r.scanner_version or "unknown" }}.
+  </footer>
+</main>
+</body>
+</html>

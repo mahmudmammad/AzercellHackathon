@@ -1,0 +1,76 @@
+- id: NET_TRUST_ALL_CERTS
+  title: TrustManager accepts any certificate
+  severity: critical
+  masvs: MASVS-NETWORK-1
+  mastg: MASTG-TEST-0021
+  target: [java]
+  pattern: 'void\s+checkServerTrusted\([^)]*\)\s*(?:throws\s+[\w.]+(?:\s*,\s*[\w.]+)*\s*)?\{\s*\}'
+  confidence: high
+  description: >
+    A custom X509TrustManager has an empty checkServerTrusted, so TLS accepts any certificate.
+    An attacker on the same Wi-Fi can read and modify all traffic.
+  recommendation: Delete the custom TrustManager and use the platform default; add certificate pinning if needed.
+  fix_kotlin: |
+    val client = OkHttpClient.Builder()
+        .certificatePinner(
+            CertificatePinner.Builder()
+                .add("api.example.com", "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+                .build()
+        ).build() // default TrustManager, no custom one
+
+- id: NET_HOSTNAME_VERIFIER_ALLOW_ALL
+  title: HostnameVerifier accepts any host
+  severity: critical
+  masvs: MASVS-NETWORK-1
+  mastg: MASTG-TEST-0021
+  target: [java]
+  pattern: '(boolean\s+verify\(\s*String\s+\w+\s*,\s*SSLSession\s+\w+\s*\)\s*\{\s*return\s+true;\s*\}|ALLOW_ALL_HOSTNAME_VERIFIER|AllowAllHostnameVerifier|NoopHostnameVerifier)'
+  confidence: high
+  description: Hostname verification is disabled, so a valid certificate for any domain is accepted.
+  recommendation: Remove the custom HostnameVerifier; the default one is correct.
+  fix_kotlin: |
+    val client = OkHttpClient.Builder().build() // uses OkHostnameVerifier by default
+
+- id: NET_CLEARTEXT_URL
+  title: Cleartext HTTP URL
+  severity: medium
+  masvs: MASVS-NETWORK-1
+  mastg: MASTG-TEST-0019
+  target: [java, xml]
+  pattern: '"(http://(?!localhost|127\.0\.0\.1|10\.0\.2\.2|schemas\.android\.com|www\.w3\.org|ns\.adobe\.com|xml\.org|(?:www\.)?apache\.org|xmlpull\.org|purl\.org|schemas\.)[^"\s]*)"'
+  max_matches: 20
+  confidence: medium
+  description: Traffic over plain HTTP can be read and modified by anyone on the network.
+  recommendation: Use HTTPS for every endpoint and disable cleartext traffic.
+  fix_kotlin: |
+    private const val BASE_URL = "https://api.example.com/"
+
+- id: NET_NSC_CLEARTEXT
+  title: Network security config permits cleartext
+  severity: high
+  masvs: MASVS-NETWORK-1
+  mastg: MASTG-TEST-0020
+  target: [xml]
+  pattern: 'cleartextTrafficPermitted="true"'
+  confidence: high
+  description: The network security configuration explicitly allows unencrypted HTTP.
+  recommendation: Set cleartextTrafficPermitted="false" (the default on API 28+).
+  fix_kotlin: |
+    <!-- res/xml/network_security_config.xml -->
+    <network-security-config>
+        <base-config cleartextTrafficPermitted="false" />
+    </network-security-config>
+
+- id: NET_NSC_USER_CA
+  title: Network security config trusts user CAs
+  severity: high
+  masvs: MASVS-NETWORK-1
+  mastg: MASTG-TEST-0020
+  target: [xml]
+  pattern: '<certificates\s+src="user"'
+  exclude_paths: ['debug-overrides']
+  confidence: high
+  description: Trusting user-installed CAs lets anyone who installs a certificate intercept TLS traffic.
+  recommendation: Trust only system CAs in release; use <debug-overrides> for testing proxies.
+  fix_kotlin: |
+    <base-config><trust-anchors><certificates src="system" /></trust-anchors></base-config>

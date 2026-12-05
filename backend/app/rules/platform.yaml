@@ -1,0 +1,95 @@
+# Platform interaction: intents, broadcasts, content providers (Google "Android security risks")
+
+- id: PLATFORM_INTENT_REDIRECTION
+  title: Intent from another app is launched (intent redirection)
+  severity: high
+  masvs: MASVS-PLATFORM-1
+  mastg: MASTG-TEST-0029
+  target: [java]
+  pattern: '\(Intent\)\s*[\w.()]*getParcelableExtra\(|getParcelableExtra\([^;\n]*Intent\.class\)'
+  require_in_file: 'startActivit(?:y|ies|yForResult)\(|startService\(|sendBroadcast\(|setResult\('
+  confidence: medium
+  description: >
+    The app takes an Intent out of another Intent's extras and starts it. An attacker app can
+    send a crafted Intent that makes your app open its private (non-exported) screens or
+    providers with your app's permissions.
+  recommendation: >
+    Do not launch Intents received from outside. If you must, check where it points
+    (resolveActivity / package and class) against an allow-list and strip URI-permission flags.
+  fix_kotlin: |
+    val forward = IntentCompat.getParcelableExtra(intent, "next", Intent::class.java)
+    val target = forward?.resolveActivity(packageManager)
+    if (target != null && target.packageName == packageName &&
+        target.className in ALLOWED_SCREENS) {
+        forward.removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        startActivity(forward)
+    }
+
+- id: PLATFORM_PROVIDER_PATH_TRAVERSAL
+  title: Content provider opens files from a path in the request
+  severity: high
+  masvs: MASVS-PLATFORM-1
+  mastg: MASTG-TEST-0029
+  target: [java]
+  pattern: 'new\s+File\([^;\n]*(?:getLastPathSegment|getPath|getEncodedPath)\(\)'
+  require_in_file: 'extends\s+(?:ContentProvider|FileProvider)|ParcelFileDescriptor\s+openFile\('
+  confidence: medium
+  description: >
+    A content provider builds a file path from the URI it receives. A caller can send
+    "..%2F..%2F" segments to read or overwrite any file the app can access, such as its
+    databases or shared preferences.
+  recommendation: >
+    Resolve the canonical path and check that it stays inside the intended directory, or
+    serve files by ID from a fixed list.
+  fix_kotlin: |
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        val base = File(context!!.filesDir, "shared").canonicalFile
+        val file = File(base, uri.lastPathSegment ?: throw FileNotFoundException()).canonicalFile
+        if (!file.path.startsWith(base.path + File.separator)) throw SecurityException("Bad path")
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+- id: PLATFORM_IMPLICIT_BROADCAST
+  title: Broadcast sent without a permission
+  severity: medium
+  masvs: MASVS-PLATFORM-1
+  mastg: MASTG-TEST-0029
+  target: [java]
+  pattern: '\bsendBroadcast\(\s*[\w.]+\s*\)'
+  require_in_file: 'new\s+Intent\(\s*"|\.setAction\('
+  exclude_if_file_contains: 'LocalBroadcastManager|\.setPackage\(|\.setComponent\('
+  max_matches: 10
+  confidence: medium
+  description: >
+    The app sends an implicit broadcast with no receiver permission. Any installed app can
+    register for that action and read the data in the Intent extras.
+  recommendation: >
+    Send the broadcast only to your own app (setPackage), require a signature permission,
+    or use an in-process mechanism instead of broadcasts.
+  fix_kotlin: |
+    val intent = Intent(ACTION_SESSION_UPDATED).setPackage(packageName)
+    sendBroadcast(intent, "com.example.permission.INTERNAL") // signature-level permission
+
+- id: PLATFORM_PENDING_INTENT_MUTABLE
+  title: Mutable PendingIntent
+  severity: medium
+  masvs: MASVS-PLATFORM-1
+  mastg: MASTG-TEST-0030
+  target: [java]
+  # No FLAG_IMMUTABLE (67108864 = 0x04000000, alone or OR-ed with common flags) in the call
+  pattern: 'PendingIntent\.get(?:Activity|Activities|Service|Broadcast|ForegroundService)\((?![^;]*(?:FLAG_IMMUTABLE|67108864|201326592|335544320|1140850688|1207959552))[^;]*\)\s*;'
+  max_matches: 10
+  confidence: medium
+  description: >
+    A PendingIntent is created without FLAG_IMMUTABLE. The app that receives it (for example
+    a notification listener) can fill in the empty parts of the Intent and make your app send
+    it somewhere else, with your app's identity and permissions.
+  recommendation: >
+    Use FLAG_IMMUTABLE unless the PendingIntent really needs to be changed (inline reply,
+    bubbles); in that case make the inner Intent explicit.
+  fix_kotlin: |
+    val pi = PendingIntent.getActivity(
+        context, 0, Intent(context, MainActivity::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
